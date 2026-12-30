@@ -1,585 +1,275 @@
 package javatron;
 
-import java.io.IOException;
+import java.awt.BasicStroke;
+import java.awt.CardLayout;
+import java.awt.Color;
+import java.awt.Dimension;
+import java.awt.Font;
+import java.awt.GradientPaint;
+import java.awt.Graphics;
+import java.awt.Graphics2D;
+import java.awt.GraphicsEnvironment;
+import java.awt.LinearGradientPaint;
+import java.awt.Rectangle;
+import java.awt.RenderingHints;
+import java.awt.event.ActionListener;
 
-import java.io.InputStream;
-import java.nio.file.Files;
-import java.nio.file.Paths;
+import javax.swing.JButton;
+import javax.swing.JFrame;
+import javax.swing.JPanel;
+import javax.swing.SwingUtilities;
 
-import javafx.application.Application;
-import javafx.stage.Stage;
-import javafx.geometry.Pos;
-import javafx.scene.*;
-import javafx.scene.image.*;
-import javafx.scene.layout.*;
-import javafx.scene.paint.*;
-import javafx.scene.shape.*;
-import javafx.scene.text.*;
-
-  
-
-@SuppressWarnings("restriction")
-public class MainMenu extends Application
+//the window, with the home screen, the instructions and the game
+public class MainMenu extends JFrame
 {
-	//creates the menuItems(buttons) 
-	MenuItem playGame = new MenuItem("Play Game");
-	MenuItem players2 = new MenuItem("2 Players");
-	MenuItem players4 = new MenuItem("4 Players");
-	MenuItem instructions = new MenuItem("Instructions");
-	MenuItem back = new MenuItem("Back");
-	MenuItem newRound = new MenuItem("New Round");
-	MenuItem drawGrid = new MenuItem("Draw Grid");
-	MenuItem givePowerup = new MenuItem("Give Powerup");
-	MenuItem finalDecision = new MenuItem("Final Decision");
-	//creates booleans for boost and ghost
-	boolean boost = false;
-	boolean ghost = false;
+	//everything is drawn at this size, then scaled to fit the window
+	static final int SCREEN_W = 1075, SCREEN_H = 750;
 	
-	//images for boost or ghost
-	ImageView boostImage;
-	ImageView ghostImage;
+	private final CardLayout cards = new CardLayout();
+	private final JPanel screens = new JPanel(cards);
+	private final Game game = new Game(() -> cards.show(screens, "home"));
 	
-	//creates three title objects that are currently null
-	Title numPlayers = null;
-	Title startGameTitle = null;
-	Title powerupForThisRound = null;
-	//keeps track of the number of rounds and the number of players
-	static int roundNumber = 1;
-	static int players = 0;
-	
-	//keeps track of each players wins
-	static int player1wins = 0, player2wins = 0, player3wins = 0, player4wins = 0;
-
-	
-	private Parent createHome() //creates the homeScreen
+	public MainMenu()
 	{
+		super("Javatron");
+		screens.add(createHome(), "home");
+		screens.add(createInstructions(), "instructions");
+		screens.add(game, "game");
+		add(screens);
+		pack();
 		
-		Pane homeScreen = new Pane(); 
-		
-		//sets the size of the pane
-		homeScreen.setPrefSize(1075, 750); 
-		
-		//adds the background image to the pane
-		try (InputStream backgroundImage = Files.newInputStream(Paths.get("src/javatron/tron_bg.jpg")))
-		{
-			ImageView background = new ImageView(new Image(backgroundImage));
-			background.setFitWidth(1075);;
-			background.setFitHeight(750);
-			homeScreen.getChildren().add(background);
-		}
-		catch (IOException e)
-		{
-			System.out.println("Couldnt load image");
-		}
-		
-		//adds a title object to the pane
-		Title title = new Title("JAVATRON", 400, 80, 63);
-		title.setTranslateX(230);
-		title.setTranslateY(100);
-		
-		//groups the menu items together 
-		MenuBox menu = new MenuBox
-				(
-						playGame,
-						
-						instructions
-			    );
-		
-		//positions the grouped menu item
-		menu.setTranslateX(100);
-		menu.setTranslateY(300);
-		
-		//adds the  menu item to the pane
-		homeScreen.getChildren().addAll(title, menu);
-		return homeScreen;
+		//makes the window smaller if it doesn't fit on the screen
+		Rectangle space = GraphicsEnvironment.getLocalGraphicsEnvironment().getMaximumWindowBounds();
+		setSize(Math.min(getWidth(), space.width), Math.min(getHeight(), space.height));
+		setLocationRelativeTo(null);
+		setDefaultCloseOperation(EXIT_ON_CLOSE);
 	}
 	
-	//creates a pane for the instructions page
-	private Parent createInstructions()
+	private Screen createHome() //creates the homeScreen
 	{
-		
-		Pane instruction = new Pane();
-
-		//sets the size of the pane
-		instruction.setPrefSize(1075, 750);
-		
-		//adds a background to the pane
-		try (InputStream mainBackground = Files.newInputStream(Paths.get("src/javatron/tron_bg.jpg")))
+		Screen home = new Screen()
 		{
-			ImageView background = new ImageView(new Image(mainBackground));
-			
-			//sets the size of the image
-			background.setFitWidth(1075);; 
-			background.setFitHeight(750);
-			
-			//blurs the background 
-			background.setOpacity(.5);
-			
-			//adds the background to the pane
-			instruction.getChildren().add(background);
-		}
-		catch (IOException e)
-		{
-			System.out.println("Couldn't load image");
-		}
-		
-		//adds a controller image to the pane
-		try (InputStream xboxImage = Files.newInputStream(Paths.get("src/javatron/controllerSmaller.png")))
-		{
-			ImageView controllerImage = new ImageView(new Image(xboxImage));
-			
-			//sets the size of the picture
-			controllerImage.setFitWidth(550);
-			controllerImage.setFitHeight(405);
-			
-			//sets the location of the picture
-			controllerImage.setX(270);
-			controllerImage.setY(190);
-			
-			//adds the picture to the pane 
-			instruction.getChildren().add(controllerImage);
-		}
-		
-		//catches the exception if the image cannot be added to the pane for whatever reason
-		catch (IOException e)
-		{
-			System.out.println("Couldn't load image");
-		}
-		
-		//creates a back button that will bring the user back to the home screen
-		MenuBox backButton = new MenuBox
-				(
-						back
-			    );
-		
-		//sets the location of the button
-		backButton.setTranslateX(100);
-		backButton.setTranslateY(630);
-		
-		//adds the button the pane
-		instruction.getChildren().addAll(backButton);
-		return instruction;
-	}
-	
-	//creates the pane to start the game
-	private Parent createStartGame()
-	{
-		
-		Pane startGame = new Pane();
-
-		//sets the size of the pane
-		startGame.setPrefSize(1075, 750);
-		
-		//adds a background image to the pane
-		try (InputStream backgroundImage = Files.newInputStream(Paths.get("src/javatron/tron_bg.jpg")))
-		{
-			ImageView background = new ImageView(new Image(backgroundImage));
-			
-			//sets the size of the image 
-			background.setFitWidth(1075);;
-			background.setFitHeight(750);
-			
-			//sets the opacity of the image
-			background.setOpacity(.5);
-			
-			//adds the image to the pane
-			startGame.getChildren().add(background);
-		}
-		
-		//catches the exception if the image cannot be added for whatever reason
-		catch (IOException e)
-		{
-			System.out.println("Couldn't load image");
-		}
-		
-		//creates a title 
-		Title title = new Title("Start Round: " + roundNumber, 500, 80, 63);
-		
-		//sets the location of the title
-		title.setTranslateX(280);
-		title.setTranslateY(100);
-		
-		//creates a back button
-		startGame.getChildren().addAll(title);
-		
-		//creates a grouping of the menuItems for 2 players or 4 players
-		MenuBox playersButtonGrouping = new MenuBox
-				(
-						players2, players4
-			    );
-		
-		//adds the grouping to the pane
-		startGame.getChildren().addAll(playersButtonGrouping);
-		playersButtonGrouping.setTranslateX(200);
-		playersButtonGrouping.setTranslateY(283);
-		//creates a new final decision button
-			MenuBox finalDecisionButton = new MenuBox
-				(
-						finalDecision
-				);
-				
-		//creates a give powerup button
-		MenuBox givePowerupButton = new MenuBox
-				(
-						givePowerup
-				);
-		
-		
-				
-		//creates a new round button
-		MenuBox newRoundButton = new MenuBox
-				(
-						newRound
-			    );
-		
-		
-		
-		//gives instructions for what to do if the button is clicked
-		newRound.setOnMouseClicked(event -> {
-			
-
-			//creates the game when the new round button is clicked
-		 	
-			Game game = new Game(players);
-			
-			
-			Title player1win =  new Title("Player 1 has : " + player1wins +" wins", 200, 30, 15);
-			//sets the location of the title
-			player1win.setTranslateX(424); 
-			player1win.setTranslateY(450);
-			Title player2win =  new Title("Player 2 has : " + player2wins +" wins", 200, 30, 15);
-			//sets the location of the title
-			player2win.setTranslateX(424);
-			player2win.setTranslateY(500);
-			Title player3win =  new Title("Player 3 has : " + player3wins +" wins", 200, 30, 15);
-			//sets the location of the title
-			player3win.setTranslateX(424);
-			player3win.setTranslateY(550);
-			Title player4win =  new Title("Player 4 has : " + player4wins +" wins", 200, 30, 15);
-			//sets the location of the title
-			player4win.setTranslateX(424);
-			player4win.setTranslateY(600);
-			
-			
-			startGame.getChildren().removeAll(player1win, player2win, player3win, player4win);
-			
-			
-			//increments the number of rounds 
-			roundNumber ++; 
-			
-			//makes sure that buttons to pick the number of players or powerups are not displayed if the game has already passed the initial round
-			if (roundNumber != 1)
+			void paintScreen(Graphics2D g)
 			{
-				
-				startGame.getChildren().removeAll(playersButtonGrouping, newRoundButton, boostImage, ghostImage, powerupForThisRound);	
-				startGame.getChildren().addAll(givePowerupButton);	
+				paintBackground(g);
+				drawTitle(g, "JAVATRON", 230, 100, 400, 80, 63);
 			}
-			
-			//updates the status of the title to match the round number
-			startGame.getChildren().removeAll(title);
-			startGame.getChildren().removeAll(startGameTitle);
-			startGameTitle = new Title("Start Round: " + roundNumber, 500, 80, 63);
-			
-			//sets the location of the title
-			startGameTitle.setTranslateX(280);
-			startGameTitle.setTranslateY(100);
-			
-			//adds the title to the pane
-			startGame.getChildren().addAll(startGameTitle);
-	
-			//adds the number of wins titles
-			startGame.getChildren().addAll(player1win, player2win, player3win, player4win);
-
-			});
+		};
 		
-		
-		    //instructions for what to do when the give powerup
-		    givePowerup.setOnMouseClicked(event -> {
-			boost = false;
-			ghost = false;
-			 
-			startGame.getChildren().removeAll(playersButtonGrouping, givePowerupButton, newRoundButton);	
-			
-			//adds the new round button button to the pane
-			startGame.getChildren().addAll(newRoundButton);
-			
-			powerupForThisRound =  new Title("This round's powerup is : " , 200, 30, 15);
-			//sets the location of the title
-			powerupForThisRound.setTranslateX(224);
-			powerupForThisRound.setTranslateY(350);
-			//randomly generates this rounds powerup
-			int randomNum1 = (int )(Math. random() * 2);
-			if (randomNum1 == 1)
-				boost = true;
-			else 
-				ghost = true;
-				//images for this rounds powerup
-				try (InputStream is2 = Files.newInputStream(Paths.get("src/javatron/boost.jpg")); InputStream is3 = Files.newInputStream(Paths.get("src/javatron/ghost.jpg")); )
-				{
-									
-					boostImage = new ImageView(new Image(is2));
-					boostImage.setFitWidth(100);;
-					boostImage.setFitHeight(100);
-					boostImage.setX(475);
-					boostImage.setY(340);
-										
-					ghostImage = new ImageView(new Image(is3));
-					ghostImage.setFitWidth(100);;
-					ghostImage.setFitHeight(100);
-					ghostImage.setX(475);
-					ghostImage.setY(340);
-					
-					startGame.getChildren().remove(boostImage);	
-					startGame.getChildren().remove(ghostImage);	
-					
-						//adding images to pane depending on if boost is true or now
-						if (boost ==true)
-							startGame.getChildren().addAll(boostImage, powerupForThisRound);
-						else if (ghost ==true)
-							startGame.getChildren().addAll(ghostImage, powerupForThisRound);
-			
-				}
-				catch (IOException e)
-				{
-					System.out.println("Couldn't load image");
-				}
-				
-
-				
-			
-		});
-		
-		//instructions for what to do when the final decision button is clicked
-		finalDecision.setOnMouseClicked(event -> {
-							
-				
-			startGame.getChildren().removeAll(playersButtonGrouping, finalDecisionButton, givePowerupButton);	
-					
-					
-							
-			//adds the new final decision button to the pane
-			startGame.getChildren().addAll(givePowerupButton);
-							
-					
-				});
-				
-		//instructions for what to do when the 2 player button is clicked
-		players2.setOnMouseClicked(event -> {
-			
-			//makes sure that the new round button is not displayed until an option of number of players is clicked 
-			startGame.getChildren().removeAll(numPlayers, finalDecisionButton);
-			
-			//sets the number of players to 2
-			players = 2; 
-			
-			//adds the new round button to the pane
-			startGame.getChildren().addAll(finalDecisionButton);
-			
-			
-			//sets the title numPlayers to display that there is *x* players
-			numPlayers = new Title("There are " + players + " players.", 300, 30, 16);
-			
-			//sets the location of this title
-			numPlayers.setTranslateX(380);
-			numPlayers.setTranslateY(200);
-			
-			//adds this title to the pane
-			startGame.getChildren().addAll(numPlayers);
-		});
-		
-		//instructions for what to do when the 2 player button is clicked
-		players4.setOnMouseClicked(event -> {
-			//makes sure that the new round button is not displayed until an option of number of players is clicked 
-			startGame.getChildren().removeAll(numPlayers, finalDecisionButton);
-			
-			//sets the number of players to 4
-			players = 4; 
-			
-			//adds the new round button to the pane
-			startGame.getChildren().addAll(finalDecisionButton);
-			
-			//sets the title numPlayers to display that there is *x* players
-			numPlayers = new Title("There are " + players + " players.", 300, 30, 16);
-			
-			//sets the location of this title
-			numPlayers.setTranslateX(380);
-			numPlayers.setTranslateY(200);
-			
-			//adds this title to the pane
-			startGame.getChildren().addAll(numPlayers);
-		});
-		
-		//creates the back button
-		MenuBox backButton = new MenuBox
-				(
-						back
-			    );
-		
-		//sets the location of the back button
-		backButton.setTranslateX(750/2 +50);
-		backButton.setTranslateY(700); 
-		
-		//sets the location of the final decision button
-		finalDecisionButton.setTranslateX(750/2 +50);
-		finalDecisionButton.setTranslateY(300);
-
-		//sets the location of the give powerups button
-		givePowerupButton.setTranslateX(750/2 +50);
-		givePowerupButton.setTranslateY(300);
-		
-		//sets the location of the new round button
-		newRoundButton.setTranslateX(750/2 +50);
-		newRoundButton.setTranslateY(300);
-		
-		//adds the back button to the pane
-		startGame.getChildren().addAll(backButton);
-		return startGame;
-	}	
-	
-
-	//creates the home scene and what to do if any button is clicked
-	public void start(Stage primaryStage) throws Exception
-	{
-		//create a scene for the home screen using the pane that was made
-		Scene homeScene = new Scene(createHome());
-		primaryStage.setTitle("Javatron Main Menu");
-		primaryStage.setScene(homeScene);
-		primaryStage.show();
-		
-		//instructions for what to do when the instruction button is clicked
-		instructions.setOnMouseClicked(event -> {
-			Scene instructionScene = new Scene(createInstructions());
-			primaryStage.setTitle("Controls");
-			primaryStage.setScene(instructionScene);
-			primaryStage.show();   
-		});
-		
-		//instructions for what to do when the play game button is clicked
-		playGame.setOnMouseClicked(event -> {
-			Scene startGameScene = new Scene(createStartGame());
-			primaryStage.setTitle("Game");
-			primaryStage.setScene(startGameScene);
-			primaryStage.show();   
-		});
-		
-		//brings up the home screen when the back button is clicked
-		back.setOnMouseClicked(event -> {
-			try {
-				start(primaryStage);
-			} catch (Exception e) {
-				// TODO Auto-generated catch block
-				e.printStackTrace();
-			}
-			});
-		
+		home.addButton("Play Game", 100, 300, event -> startGame());
+		home.addButton("Instructions", 100, 340, event -> cards.show(screens, "instructions"));
+		return home;
 	}
 	
-	//class to create title object
-	private static class Title extends StackPane
+	private void startGame()
 	{
-		//takes in three parameters, the text in the title, the width of the border  
-		public Title(String name, int width, int height, int fontSize)
+		cards.show(screens, "game");
+		game.requestFocusInWindow();
+		game.newGame();
+	}
+	
+	//creates the instructions page
+	private Screen createInstructions()
+	{
+		Screen instructions = new Screen()
 		{
-			//creates the borders
-			Rectangle border = new Rectangle(width, height);
-			border.setStroke(Color.WHITE);
-			border.setStrokeWidth(2);
-			border.setFill(null);
-			
-			//creates the text 
-			Text text = new Text(name);
-			text.setFill(Color.WHITE);
-			text.setFont(Font.font("Tw Cen MT Condensed", FontWeight.BOLD, fontSize));
-			setAlignment(Pos.CENTER);
-			getChildren().addAll(border, text);
-			
+			void paintScreen(Graphics2D g)
+			{
+				paintBackground(g);
+				g.setColor(new Color(0,0,0,150));
+				g.fillRect(0, 0, SCREEN_W, SCREEN_H);
+				
+				drawTitle(g, "INSTRUCTIONS", SCREEN_W/2 - 230, 60, 460, 70, 48);
+				drawKeys(g, "PLAYER 1", new String[]{"W", "A", "S", "D"}, 300, Gameboard.getColor('c'));
+				drawKeys(g, "PLAYER 2", new String[]{"\u2191", "\u2190", "\u2193", "\u2192"}, SCREEN_W - 300, Gameboard.getColor('y'));
+				
+				drawCentered(g, "Don't hit a wall or a trail, even your own.", SCREEN_W/2, 470, 24, Color.WHITE);
+				drawCentered(g, "The last bike left wins the round. First to " + Game.WINS_NEEDED + " wins the game.", SCREEN_W/2, 510, 24, Color.WHITE);
+				drawCentered(g, "P  pause      ESC  menu", SCREEN_W/2, 560, 20, Color.LIGHT_GRAY);
+			}
+		};
+		
+		instructions.addButton("Back", 100, 630, event -> cards.show(screens, "home"));
+		return instructions;
+	}
+	
+	//four keys laid out like they are on the keyboard: up, left, down, right
+	private static void drawKeys(Graphics2D g, String player, String[] keys, int x, Color color)
+	{
+		drawCentered(g, player, x, 210, 28, color);
+		int[] keyX = {x, x - 70, x, x + 70}, keyY = {240, 310, 310, 310};
+		for(int i = 0; i < 4; i++)
+		{
+			g.setColor(Color.BLACK);
+			g.fillRoundRect(keyX[i] - 30, keyY[i], 60, 60, 12, 12);
+			g.setColor(color);
+			g.setStroke(new BasicStroke(2));
+			g.drawRoundRect(keyX[i] - 30, keyY[i], 60, 60, 12, 12);
+			drawCentered(g, keys[i], keyX[i], keyY[i] + 40, 28, color);
 		}
 	}
 	
-	private static class MenuBox extends VBox 
+	//night sky over a grid that runs off to the horizon
+	private static void paintBackground(Graphics2D g)
 	{
-		//creates a MenuBox to group all the menu items 
-		public MenuBox(MenuItem...items)
+		int horizon = 450, middle = 640;
+		g.setPaint(new GradientPaint(0, 0, new Color(0,3,10), 0, horizon, new Color(6,62,82)));
+		g.fillRect(0, 0, SCREEN_W, horizon);
+		g.setPaint(new GradientPaint(0, horizon, new Color(4,44,60), 0, SCREEN_H, new Color(0,4,10)));
+		g.fillRect(0, horizon, SCREEN_W, SCREEN_H - horizon);
+		
+		g.setStroke(new BasicStroke(1.5f));
+		g.setPaint(new GradientPaint(0, horizon, new Color(111,195,223,30), 0, SCREEN_H, new Color(111,195,223,170)));
+		for(int i = -30; i <= 30; i++)
+			g.drawLine(middle + i*12, horizon, middle + i*130, SCREEN_H);
+		for(double y = 4; y < SCREEN_H - horizon; y *= 1.35)
+			g.drawLine(0, horizon + (int)y, SCREEN_W, horizon + (int)y);
+		
+		//glow on the horizon
+		for(int i = 12; i > 0; i--)
 		{
-			getChildren().add(createSeparator());
-			
-			for (MenuItem item : items)
+			g.setColor(new Color(111,195,223,14));
+			g.fillRect(0, horizon - i*2, SCREEN_W, i*4);
+		}
+		g.setColor(new Color(200,240,255));
+		g.fillRect(0, horizon - 1, SCREEN_W, 2);
+		
+		//two bikes racing towards the front
+		paintTrail(g, Gameboard.getColor('c'), middle - 24, horizon, middle - 165, 640);
+		paintTrail(g, Gameboard.getColor('y'), middle + 24, horizon, middle + 220, 700);
+	}
+	
+	//a trail that gets wider as it gets closer, with a bike at the end
+	private static void paintTrail(Graphics2D g, Color color, int x1, int y1, int x2, int y2)
+	{
+		g.setColor(Gameboard.fade(color, 60));
+		g.fillPolygon(new int[]{x1, x2 - 14, x2 + 14}, new int[]{y1, y2, y2}, 3);
+		g.setColor(color);
+		g.fillPolygon(new int[]{x1, x2 - 5, x2 + 5}, new int[]{y1, y2, y2}, 3);
+		g.setColor(Gameboard.fade(color, 90));
+		g.fillOval(x2 - 24, y2 - 24, 48, 48);
+		g.setColor(Color.WHITE);
+		g.fillRoundRect(x2 - 8, y2 - 14, 16, 28, 14, 14);
+	}
+	
+	static Font font(int size)
+	{
+		return new Font(Font.SANS_SERIF, Font.BOLD, size);
+	}
+	
+	static void drawCentered(Graphics2D g, String text, int x, int y, int size, Color color)
+	{
+		g.setFont(font(size));
+		g.setColor(color);
+		g.drawString(text, x - g.getFontMetrics().stringWidth(text)/2, y);
+	}
+	
+	//text with a white border around it
+	private static void drawTitle(Graphics2D g, String text, int x, int y, int width, int height, int size)
+	{
+		g.setColor(Color.WHITE);
+		g.setStroke(new BasicStroke(2));
+		g.drawRect(x, y, width, height);
+		drawCentered(g, text, x + width/2, y + height/2 + size*36/100, size, Color.WHITE);
+	}
+	
+	//a panel that is drawn at SCREEN_W x SCREEN_H and scaled to fit the window
+	static abstract class Screen extends JPanel
+	{
+		Screen()
+		{
+			super(null);
+			setBackground(Color.BLACK);
+			setPreferredSize(new Dimension(SCREEN_W, SCREEN_H));
+		}
+		
+		abstract void paintScreen(Graphics2D g);
+		
+		void addButton(String name, int x, int y, ActionListener action)
+		{
+			MenuItem item = new MenuItem(name, x, y);
+			item.addActionListener(action);
+			add(item);
+		}
+		
+		private double scale()
+		{
+			return Math.min(getWidth() / (double)SCREEN_W, getHeight() / (double)SCREEN_H);
+		}
+		
+		public void doLayout()
+		{
+			double s = scale(), left = (getWidth() - SCREEN_W*s) / 2, top = (getHeight() - SCREEN_H*s) / 2;
+			for(int i = 0; i < getComponentCount(); i++)
 			{
-				getChildren().addAll(item, createSeparator());
+				MenuItem item = (MenuItem)getComponent(i);
+				item.setBounds((int)(left + item.x*s), (int)(top + item.y*s), (int)(MenuItem.W*s), (int)(MenuItem.H*s));
 			}
 		}
 		
-		private Line createSeparator()
+		protected void paintComponent(Graphics graphics)
 		{
-			//adds a line separator between each button
-			Line seperator = new Line();
-			seperator.setEndX(200);
-			seperator.setStroke(Color.WHITE);
-			return seperator;
+			super.paintComponent(graphics);
+			Graphics2D g = (Graphics2D)graphics.create();
+			smooth(g);
+			double s = scale();
+			g.translate((getWidth() - SCREEN_W*s) / 2, (getHeight() - SCREEN_H*s) / 2);
+			g.scale(s, s);
+			g.clipRect(0, 0, SCREEN_W, SCREEN_H);
+			paintScreen(g);
+			g.dispose();
 		}
 	}
 	
-	private static class MenuItem extends StackPane
+	private static void smooth(Graphics2D g)
 	{
-		//creates the individual menu item 
-		public MenuItem(String name)
-		{
-			LinearGradient gradient = new LinearGradient (0,0,1,0, true, CycleMethod.NO_CYCLE, new Stop[]
-					{
-							//array of stops for where to stop painting each color. Used to create the effect of the blue highlight
-						new Stop(0, Color.CYAN),
-						new Stop(0.1, Color.BLACK),
-						new Stop(0.9, Color.BLACK),
-						new Stop(1, Color.CYAN)
-					});
-			
-			//makes the background of the button transparent
-			Rectangle buttonBackground = new Rectangle(200,30);
-			buttonBackground.setOpacity(.7);
-		
-			Text text = new Text(name);
-			text.setFill(Color.WHITE);
-			text.setFont(Font.font("Tw Cen MT Condensed", FontWeight.SEMI_BOLD, 22));
-		
-			setAlignment(Pos.CENTER);
-			getChildren().addAll(buttonBackground,text);
-		
-			//if the mouse hovers over the button, the background of the button become the linear gradient
-			setOnMouseEntered(event -> 
-			{
-				buttonBackground.setFill(gradient);
-				text.setFill(Color.WHITE);
-			});
-			
-			//when the mouse is not hovering over the button anymore, the background of the button becomes black
-			setOnMouseExited(event ->
-			{
-				buttonBackground.setFill(Color.BLACK);
-				text.setFill(Color.WHITE);
-			});
-			
-			//if the button is pressed it fills the button with a cyan background
-			setOnMousePressed(event ->
-			{
-				buttonBackground.setFill(Color.CYAN);
-			});
-			
-			//when the button is let go, the color becomes the linear gradient again
-			setOnMouseReleased(event ->
-			{
-				buttonBackground.setFill(gradient);
-			});
-		
-		}
+		g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+		g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+	}
 	
+	//creates the individual menu item 
+	private static class MenuItem extends JButton
+	{
+		static final int W = 200, H = 34;
+		final int x, y;
+		
+		MenuItem(String name, int x, int y)
+		{
+			super(name);
+			this.x = x;
+			this.y = y;
+			setBorderPainted(false);
+			setContentAreaFilled(false);
+			setOpaque(false);
+		}
+		
+		protected void paintComponent(Graphics graphics)
+		{
+			Graphics2D g = (Graphics2D)graphics.create();
+			smooth(g);
+			g.scale(getWidth() / (double)W, getHeight() / (double)H);
+			
+			//cyan when it is pressed, a blue highlight when the mouse is over it
+			if(getModel().isPressed())
+				g.setColor(Color.CYAN);
+			else if(getModel().isRollover() || isFocusOwner())
+				g.setPaint(new LinearGradientPaint(0, 0, W, 0, new float[]{0, .1f, .9f, 1}, 
+						new Color[]{Color.CYAN, Color.BLACK, Color.BLACK, Color.CYAN}));
+			else
+				g.setColor(new Color(0,0,0,180));
+			g.fillRect(0, 0, W, H);
+			
+			g.setColor(Color.WHITE);
+			g.fillRect(0, 0, W, 1);
+			g.fillRect(0, H - 1, W, 1);
+			drawCentered(g, getText(), W/2, 24, 19, Color.WHITE);
+			g.dispose();
+		}
 	}
 	
 	//the main method that launches all the code
 	public static void main(String[] args) 
-		{
-		  	launch(args);
-		}
-	
+	{
+		SwingUtilities.invokeLater(() -> new MainMenu().setVisible(true));
+	}
 }
-
-

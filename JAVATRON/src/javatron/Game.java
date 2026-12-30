@@ -1,246 +1,334 @@
 package javatron;
 
-import net.java.games.input.Component;
-import net.java.games.input.Controller;
-import net.java.games.input.ControllerEnvironment;
-import net.java.games.input.Component.Identifier;
-
+import java.awt.BasicStroke;
+import java.awt.Color;
+import java.awt.Graphics2D;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
-import javax.swing.*;
+import java.awt.event.FocusAdapter;
+import java.awt.event.FocusEvent;
+import java.awt.event.KeyAdapter;
+import java.awt.event.KeyEvent;
+
 import javax.swing.Timer;
 
-public class Game extends JPanel implements ActionListener
+//a match between two bikes on one keyboard. First to 3 rounds wins.
+public class Game extends MainMenu.Screen implements ActionListener
 {
-	//rows and cols
-	private final int ROWS = 10, COLS = 10;
-	//all connected controllers
-	Controller[] controllers;
-	//array of xBox controllers
-	private Controller[] xBoxController;
+	static final int ROWS = 40, COLS = 66, WINS_NEEDED = 3;
+	//milliseconds between two moves
+	private static final int SPEED = 60;
+	private static final int COUNTDOWN_MOVES = 30, CRASH_MOVES = 12;
 	
-	private int numPlayers, numRounds;
-	private int[] roundWins; // stores each player’s wins and is updated by the checkRoundStatus() method.
-	Timer gameTimer = new Timer(7, this);
-	private Gameboard gameboard = new Gameboard(ROWS, COLS);
+	static final int COUNTDOWN = 0, PLAYING = 1, ROUND_OVER = 2, GAME_OVER = 3;
+	
+	private final Runnable backToMenu;
+	private final Timer gameTimer = new Timer(SPEED, this);
+	private final Gameboard gameboard = new Gameboard(ROWS, COLS);
+	private final int[] roundWins = new int[2]; // stores each player's wins
 	private Bike[] bikes;
-	private Component[] stickX, stickY, powerUpButton;
-	private double deadZone = .23;
+	private int numRounds, state, movesInState;
+	private int winner; // who won the round, or -1 for a tie
+	private boolean paused;
 	
 	//constructor
-	public Game(int p)
+	public Game(Runnable backToMenu)
 	{
-		numPlayers = p;
-		roundWins = new int[numPlayers];
-		numRounds = 0; 
-		controllers = ControllerEnvironment.getDefaultEnvironment().getControllers();
-		xBoxController = new Controller[p+1 / 2];
-		stickX = new Component[numPlayers];
-		stickY = new Component[numPlayers];
-		powerUpButton = new Component[numPlayers];
-		bikes = new Bike[numPlayers];
+		this.backToMenu = backToMenu;
+		setFocusable(true);
+		setFocusTraversalKeysEnabled(false);
 		
-		//get all xBoxControllers
-		int count = 0;
-		for (int i = 0; i < controllers.length; i++) 
+		addKeyListener(new KeyAdapter()
 		{
-			if (controllers[i].getName().contains("360") || controllers[i].getName().contains("Controller")) 
+			public void keyPressed(KeyEvent e)
 			{
-				xBoxController[count] = controllers[i];
-				count ++;
+				pressKey(e.getKeyCode());
 			}
-		}
+		});
 		
-		//initilize bike!
-		for(int i = 0; i < numPlayers; i++)
+		//pauses if the window is no longer the one being typed in
+		addFocusListener(new FocusAdapter()
 		{
-			switch(i)
+			public void focusLost(FocusEvent e)
 			{
-			case 0:
-				//first bike set to cyan, facing right
-				bikes[i] = new Bike('c', 1, 1, 'r');
-			case 1:
-				//2nd set to green, facing left
-				bikes[i] = new Bike('g', 2, 2, 'l');
-			case 2:
-				//3rd set to yellow, facing right
-				bikes[i] = new Bike('y', 3, 3, 'r');
-			case 3:
-				//4th set to purple, facing left
-				bikes[i] = new Bike('p', 4, 4, 'l');
+				if(gameTimer.isRunning() && (state == COUNTDOWN || state == PLAYING))
+					paused = true;
+				repaint();
 			}
-		}
-		
-		gameTimer.start();
-	}
-	// updates status of game: checks amount of derezzed bikes
-	// if derezzed == bikes - 1, there is a winner for that round 
-	// a point is added to that bike. 
-	public void checkRoundStatus()
-	{
-		int derezzed = 0, winner = 0;
-		
-		for(int i = 0; i < bikes.length; i++)
-			//derezzed bikes
-			if(bikes[i].isDerezzed())
-				derezzed++;
-			//winner for that round(will be checked if it's actually the winner in the next if statemenet) 
-			else
-				winner = i;
-		
-		if (derezzed == bikes.length - 1)
-			roundWins[winner]++;
+		});
+		newRound();
 	}
 	
-	// numRounds ++
-	// generates a new round with all four bikes ready to play.
+	//starts a match from the first round
+	public void newGame()
+	{
+		roundWins[0] = 0;
+		roundWins[1] = 0;
+		numRounds = 0;
+		newRound();
+		gameTimer.start();
+	}
+	
+	public void stop()
+	{
+		gameTimer.stop();
+	}
+	
+	//clears the board and puts both bikes back at the start
 	public void newRound()
 	{
 		numRounds++;
+		gameboard.clear();
+		bikes = new Bike[]
+		{
+			//first bike is cyan, facing right. 2nd is yellow, facing left
+			new Bike('c', ROWS/2, COLS/4, 'r'),
+			new Bike('y', ROWS/2, COLS - COLS/4, 'l')
+		};
+		paused = false;
+		setState(COUNTDOWN);
 	}
 	
- 	//Checks the roundWins array to see if a specific element equals 3.          
-    //If so, displays the end game GUI. 
+	private void setState(int s)
+	{
+		state = s;
+		movesInState = 0;
+		repaint();
+	}
+	
+	void pressKey(int key)
+	{
+		if(key == KeyEvent.VK_ESCAPE)
+		{
+			stop();
+			backToMenu.run();
+			return;
+		}
+		
+		if(state == ROUND_OVER || state == GAME_OVER)
+		{
+			//waits for the crash to finish before the next round can start
+			if(key == KeyEvent.VK_SPACE && movesInState >= CRASH_MOVES)
+			{
+				if(state == GAME_OVER)
+					newGame();
+				else
+					newRound();
+			}
+			return;
+		}
+		
+		if(key == KeyEvent.VK_P || (paused && key == KeyEvent.VK_SPACE))
+		{
+			paused = !paused;
+			repaint();
+			return;
+		}
+		if(paused)
+			return;
+		
+		switch(key)
+		{
+			//player 1
+			case KeyEvent.VK_W: bikes[0].turn('u'); break;
+			case KeyEvent.VK_S: bikes[0].turn('d'); break;
+			case KeyEvent.VK_A: bikes[0].turn('l'); break;
+			case KeyEvent.VK_D: bikes[0].turn('r'); break;
+			//player 2
+			case KeyEvent.VK_UP:    bikes[1].turn('u'); break;
+			case KeyEvent.VK_DOWN:  bikes[1].turn('d'); break;
+			case KeyEvent.VK_LEFT:  bikes[1].turn('l'); break;
+			case KeyEvent.VK_RIGHT: bikes[1].turn('r'); break;
+		}
+	}
+	
+	//runs every time the timer ticks
+	public void actionPerformed(ActionEvent e)
+	{
+		if(paused)
+			return;
+		
+		movesInState++;
+		if(state == COUNTDOWN && movesInState >= COUNTDOWN_MOVES)
+			setState(PLAYING);
+		else if(state == PLAYING)
+			moveBikes();
+		else if((state == ROUND_OVER || state == GAME_OVER) && movesInState == CRASH_MOVES)
+			for(Bike bike : bikes)
+				if(bike.isDerezzed())
+					gameboard.removeTrail(bike.getColor());
+		repaint();
+	}
+	
+	//both bikes are checked before either one moves, so neither has an advantage
+	private void moveBikes()
+	{
+		for(Bike bike : bikes)
+			bike.makeTurn();
+		
+		boolean[] crashed = new boolean[2];
+		for(int i = 0; i < 2; i++)
+			crashed[i] = checkCollide(bikes[i], bikes[1-i]);
+		
+		for(int i = 0; i < 2; i++)
+		{
+			if(crashed[i])
+				bikes[i].setDerezzed();
+			else
+			{
+				gameboard.setWall(bikes[i]);
+				bikes[i].move();
+			}
+		}
+		
+		if(crashed[0] || crashed[1])
+			checkRoundStatus();
+	}
+	
+	private boolean checkCollide(Bike bike, Bike other)
+	{
+		int x = bike.getNextX(), y = bike.getNextY();
+		
+		return !gameboard.isOnBoard(x, y)
+			|| gameboard.hasTrail(x, y)
+			//the spot the other bike is on, or the spot it is moving to
+			|| (x == other.getX() && y == other.getY())
+			|| (x == other.getNextX() && y == other.getNextY());
+	}
+	
+	//the bike that is left gets a point. If both crashed, nobody does
+	private void checkRoundStatus()
+	{
+		if(bikes[0].isDerezzed() && bikes[1].isDerezzed())
+			winner = -1;
+		else
+		{
+			winner = bikes[0].isDerezzed() ? 1 : 0;
+			roundWins[winner]++;
+		}
+		setState(checkEndGame() ? GAME_OVER : ROUND_OVER);
+	}
+	
 	public boolean checkEndGame()
 	{
-		int winner = 0; 
-		
-		for(int i = 0; i < numPlayers; i++)
-			if(roundWins[i] == 3)
-			{
-				winner = i;
-				//display end game gui(takes in the winner??) 
-				return true;
-			}
-		return false;
+		return roundWins[0] == WINS_NEEDED || roundWins[1] == WINS_NEEDED;
 	}
 	
-	
-	public void actionPerformed(ActionEvent e)
-    {
-		for(int i = 0; i < xBoxController.length - 1; i++)
-		{
-			xBoxController[i].poll();
-			for(int j = 0; j < numPlayers; j++)
-			{
-				//left sticks & button
-				if(j % 2 == 0)
-				{
-					stickX[j] = xBoxController[i].getComponent(Identifier.Axis.X);
-				    stickY[j] = xBoxController[i].getComponent(Identifier.Axis.Y);
-				    powerUpButton[j] = xBoxController[i].getComponent(Identifier.Button._4);
-				}
-				//right sticks & button
-				else
-				{
-					stickX[j] = xBoxController[i].getComponent(Identifier.Axis.RX);
-				    stickY[j] = xBoxController[i].getComponent(Identifier.Axis.RY);
-				    powerUpButton[j] = xBoxController[i].getComponent(Identifier.Button._5);
-				}
-			}
-		}
-		
-		 
-		for(int i = 0; i < numPlayers ; i++)
-		{
-			//if the bike is NOT derezzed & the game has NOT ended
-			if(!bikes[i].isDerezzed() && !checkEndGame())
-			{
-				//wall collision
-				if(checkCollideWithWalls(bikes[i]))
-				{
-					bikes[i].setDerezzed();
-					gameboard.removeTrail(bikes[i].getColor());
-				}
-				//trail collision (only if ghost isn't activated)
-				else if(!bikes[i].ghost() && checkCollideWithTrails(bikes[i]))
-				{
-					bikes[i].setDerezzed();
-					gameboard.removeTrail(bikes[i].getColor());
-				}
-				else
-				{
-					//up
-					if(stickY[i].getPollData() > deadZone && Math.abs(stickX[i].getPollData() ) < .4 && bikes[i].getDirection()  != 'd')
-					{
-						gameboard.setVerticalWall(bikes[i]);
-						bikes[i].setDirection('u');
-					}
-					//down
-					else if(stickY[i].getPollData() < -deadZone && Math.abs(stickX[i].getPollData() ) < .4 && bikes[i].getDirection()  != 'u')
-					{
-						gameboard.setHorizontalWall(bikes[i]);
-						bikes[i].setDirection('d');
-					}
-					//left
-					else if(stickX[i].getPollData()  < -deadZone && Math.abs(stickY[i].getPollData()) < .4 && bikes[i].getDirection()  != 'r')
-					{
-						gameboard.setHorizontalWall(bikes[i]);
-						bikes[i].setDirection('l');
-					}
-					//right
-					else if(stickX[i].getPollData() > deadZone && Math.abs(stickY[i].getPollData()) < .4 && bikes[i].getDirection()  != 'l')
-					{
-						gameboard.setHorizontalWall(bikes[i]);
-						bikes[i].setDirection('r');
-					}
-		    
-					bikes[i].move();
-					gameboard.repaint();
-				}
-			}
-		}
-    }
-	
-	public boolean checkCollideWithTrails(Bike bike)
+	int getState()
 	{
-		// check if location of bike is on a char that is not 'e' in either horizontal or 
-		// vertical char arrays(decides which array to check by checking the direction of 
-		// the bike)
-		
-		//check horizontal arrays:
-		if(bike.getDirection() == 'l')
-		{
-			if(gameboard.getHorizontalWall(bike.getX(), bike.getY()-1) != 'e')
-				return true;
-		}
-		else if(bike.getDirection() == 'r')
-		{
-			gameboard.getHorizontalWall(bike.getX(), bike.getY());
-			return true;
-		}
-		
-		//check vertical arrays:
-		if(bike.getDirection() == 'd')
-		{
-			gameboard.getVerticalWall(bike.getX(), bike.getY());
-			return true;
-		}
-		else if(bike.getDirection() == 'u')
-		{ 
-			gameboard.getVerticalWall(bike.getX() - 1, bike.getY());
-			return true;
-		}
-		return false;
+		return state;
+	}
+	int getWinner()
+	{
+		return winner;
+	}
+	int getWins(int player)
+	{
+		return roundWins[player];
+	}
+	Bike getBike(int player)
+	{
+		return bikes[player];
 	}
 	
-	public boolean checkCollideWithWalls(Bike bike)
+	void paintScreen(Graphics2D g)
 	{
-		switch(bike.getDirection())
+		g.setColor(Color.BLACK);
+		g.fillRect(0, 0, MainMenu.SCREEN_W, MainMenu.SCREEN_H);
+		
+		paintScore(g, 0, 43);
+		paintScore(g, 1, MainMenu.SCREEN_W - 43);
+		MainMenu.drawCentered(g, "ROUND " + numRounds, MainMenu.SCREEN_W/2, 58, 30, Color.WHITE);
+		
+		int left = (MainMenu.SCREEN_W - COLS*Gameboard.CELL) / 2, top = 90;
+		g.translate(left, top);
+		gameboard.paint(g);
+		for(Bike bike : bikes)
+			paintBike(g, bike);
+		g.translate(-left, -top);
+		
+		MainMenu.drawCentered(g, "P  pause      ESC  menu", MainMenu.SCREEN_W/2, 725, 16, Color.GRAY);
+		paintMessage(g);
+	}
+	
+	//player's name and a box for each win needed
+	private void paintScore(Graphics2D g, int player, int x)
+	{
+		Color color = Gameboard.getColor(bikes[player].getColor());
+		String name = "PLAYER " + (player + 1);
+		g.setFont(MainMenu.font(22));
+		g.setColor(color);
+		int side = player == 0 ? 1 : -1;
+		g.drawString(name, player == 0 ? x : x - g.getFontMetrics().stringWidth(name), 45);
+		
+		g.setStroke(new BasicStroke(2));
+		for(int i = 0; i < WINS_NEEDED; i++)
 		{
-			case 'l':
-				if(bike.getX() == 0)
-					return true;
-			case 'u':
-				if(bike.getY() == 0)
-					return true;
-			case 'r':
-				if(bike.getX() == gameboard.getHorizontalWallArray().length - 1)
-					return true;
-			case 'd':
-				if(bike.getY() == gameboard.getVerticalWallArray().length - 1)
-					return true;
+			int boxX = x + side*i*30 - (player == 0 ? 0 : 20);
+			if(i < roundWins[player])
+				g.fillRect(boxX, 58, 20, 12);
+			g.drawRect(boxX, 58, 20, 12);
 		}
-		return false;
+	}
+	
+	private void paintBike(Graphics2D g, Bike bike)
+	{
+		int x = bike.getY()*Gameboard.CELL, y = bike.getX()*Gameboard.CELL;
+		Color color = Gameboard.getColor(bike.getColor());
+		
+		if(bike.isDerezzed())
+		{
+			//ring that grows and fades where the bike crashed
+			int size = Math.min(movesInState, CRASH_MOVES);
+			g.setStroke(new BasicStroke(4));
+			g.setColor(Gameboard.fade(color, 255 - size*14));
+			int r = 8 + size*4;
+			g.drawOval(x - r, y - r, r*2, r*2);
+			g.drawLine(x - 7, y - 7, x + 7, y + 7);
+			g.drawLine(x - 7, y + 7, x + 7, y - 7);
+			return;
+		}
+		
+		g.setColor(Gameboard.fade(color, 90));
+		g.fillOval(x - 12, y - 12, 24, 24);
+		boolean sideways = bike.getDirection() == 'l' || bike.getDirection() == 'r';
+		int w = sideways ? 18 : 10, h = sideways ? 10 : 18;
+		g.setColor(Color.WHITE);
+		g.fillRoundRect(x - w/2, y - h/2, w, h, 8, 8);
+	}
+	
+	private void paintMessage(Graphics2D g)
+	{
+		if(paused)
+			paintBox(g, "PAUSED", "Press SPACE to keep going", Color.WHITE);
+		else if(state == COUNTDOWN)
+		{
+			int number = 3 - movesInState * 3 / COUNTDOWN_MOVES;
+			MainMenu.drawCentered(g, "" + number, MainMenu.SCREEN_W/2, 330, 110, Color.WHITE);
+			MainMenu.drawCentered(g, "W A S D", 290, 440, 24, Gameboard.getColor('c'));
+			MainMenu.drawCentered(g, "ARROW KEYS", MainMenu.SCREEN_W - 290, 440, 24, Gameboard.getColor('y'));
+		}
+		else if((state == ROUND_OVER || state == GAME_OVER) && movesInState >= CRASH_MOVES)
+		{
+			Color color = winner == -1 ? Color.WHITE : Gameboard.getColor(bikes[winner].getColor());
+			if(state == GAME_OVER)
+				paintBox(g, "PLAYER " + (winner + 1) + " WINS THE GAME", "Press SPACE to play again", color);
+			else if(winner == -1)
+				paintBox(g, "TIE", "Press SPACE for the next round", color);
+			else
+				paintBox(g, "PLAYER " + (winner + 1) + " WINS THE ROUND", "Press SPACE for the next round", color);
+		}
+	}
+	
+	private void paintBox(Graphics2D g, String title, String text, Color color)
+	{
+		int w = 640, h = 150, x = (MainMenu.SCREEN_W - w) / 2, y = 315;
+		g.setColor(new Color(0,0,0,215));
+		g.fillRect(x, y, w, h);
+		g.setColor(color);
+		g.setStroke(new BasicStroke(2));
+		g.drawRect(x, y, w, h);
+		MainMenu.drawCentered(g, title, MainMenu.SCREEN_W/2, y + 70, 36, color);
+		MainMenu.drawCentered(g, text, MainMenu.SCREEN_W/2, y + 115, 20, Color.WHITE);
 	}
 }
