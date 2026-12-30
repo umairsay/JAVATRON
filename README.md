@@ -14,3 +14,5 @@ java -cp out javatron.MainMenu
 ```
 
 Player 1 uses WASD, player 2 uses the arrow keys. P pauses, Esc goes back to the menu.
+
+Started in 2016 with hhscgups, katjimenez98 and shivamdesai1.
